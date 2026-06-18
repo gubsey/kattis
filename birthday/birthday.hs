@@ -14,6 +14,15 @@ isDisjoint v = f S.empty [0]
         | S.member c u = f u stack
         | otherwise = f (S.insert c u) ((++ stack) . S.toList . (V.! c) $ v)
 
+isDisjointable v = f [0..V.length v - 1]
+  where
+   f [] = []
+   f (i:xs) =
+    let (s1, s2) = S.splitAt 1 $ v V.! i in
+    let a = S.elemAt 0 s1 in
+    let nv = v V.// [(i, S.delete a $ v V.! i), (a, S.delete i $ v V.! a)] in
+    nv : f xs
+
 caseGraphs [(0, 0)] = []
 caseGraphs ((a, b) : xs) = x : r
   where
@@ -29,4 +38,4 @@ main = do
     input <- getContents
     let tups = [(\(a : b : _) -> (a, b)) . map read . words $ x | x <- lines input] :: [(Int, Int)]
     let cgs = caseGraphs tups
-    mapM_ print [(x, isDisjoint x) | x <- cgs]
+    mapM_ (print . isDisjointable) $ cgs
