@@ -3,39 +3,65 @@
 build-depends: base, containers, vector
 -}
 
+import Data.List
 import qualified Data.Set as S
+import Data.Vector (Vector, (!), (//))
 import qualified Data.Vector as V
+import qualified Data.Vector.Mutable as MV
 
-isDisjoint :: V.Vector (S.Set Int) -> Bool
-isDisjoint v = f S.empty [0]
+data Network = Network
+    { size :: Int
+    , edges :: S.Set [Int]
+    }
+    deriving (Show)
+
+dfs :: Vector (Vector Bool) -> [Int]
+dfs v = f (V.replicate (V.length v) False) [0]
   where
-    f u [] = S.size u /= V.length v
+    f u [] = []
+    f u (c : stack)
+        | u ! c = f u stack
+        | otherwise = f (V.modify (\mv -> MV.write mv c True) u) ([i | (i, b) <- zip [0 ..] . V.toList $ (v ! c), b] ++ stack)
+
+dfs2 n = f S.empty [0]
+  where
+    f u [] = []
     f u (c : stack)
         | S.member c u = f u stack
-        | otherwise = f (S.insert c u) ((++ stack) . S.toList . (V.! c) $ v)
+        | otherwise =
+            c
+                : f
+                    (S.insert c u)
+                    ( (++ stack)
+                        . filter (\x -> (not . S.member x $ u) && S.member (sort [c, x]) (edges n))
+                        $ [0 .. size n - 1]
+                    )
 
-isDisjointable v = f [0..V.length v - 1]
-  where
-   f [] = []
-   f (i:xs) =
-    let (s1, s2) = S.splitAt 1 $ v V.! i in
-    let a = S.elemAt 0 s1 in
-    let nv = v V.// [(i, S.delete a $ v V.! i), (a, S.delete i $ v V.! a)] in
-    nv : f xs
+isDisjoint v = (== V.length v) . length . dfs $ v
 
-caseGraphs [(0, 0)] = []
-caseGraphs ((a, b) : xs) = x : r
+edgeSets [[0, 0]] = []
+edgeSets ([a, b] : xs) = x : r
   where
-    v = V.fromList [S.empty | _ <- [0 .. a - 1]]
-    u (a, b) v = v V.// [(a, S.insert b . (V.! a) $ v)]
-    x = foldr u v $ concat $ [[(i, j), (j, i)] | (i, j) <- take b xs]
-    r =
-        caseGraphs
-            . drop b
-            $ xs
+    x =
+        Network
+            { size = a
+            , edges = foldr S.insert S.empty [sort pair | pair <- take b xs]
+            }
+    r = edgeSets . drop b $ xs
+
+caseGraphs [[0, 0]] = []
+caseGraphs ([a, b] : xs) = x : r
+  where
+    v = V.generate a (\_ -> V.replicate a False)
+    u (a, b) v = v // [(a, V.modify (\mv -> MV.write mv b True) (v ! a))]
+    x = foldr u v $ concat $ [[(i, j), (j, i)] | [i, j] <- take b xs]
+    r = caseGraphs . drop b $ xs
 
 main = do
     input <- getContents
-    let tups = [(\(a : b : _) -> (a, b)) . map read . words $ x | x <- lines input] :: [(Int, Int)]
+    let tups = [map read . words $ x | x <- lines input] :: [[Int]]
     let cgs = caseGraphs tups
-    mapM_ (print . isDisjointable) $ cgs
+
+    mapM_ print $ map dfs2 $ edgeSets tups
+    print cgs
+    print . map dfs $ cgs
