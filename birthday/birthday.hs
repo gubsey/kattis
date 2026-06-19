@@ -3,11 +3,11 @@
 build-depends: base, containers, vector
 -}
 
+import System.IO.Unsafe (unsafePerformIO)
+
 import Data.List
 import qualified Data.Set as S
-import Data.Vector (Vector, (!), (//))
 import qualified Data.Vector as V
-import qualified Data.Vector.Mutable as MV
 
 data Network = Network
     { size :: Int
@@ -15,15 +15,17 @@ data Network = Network
     }
     deriving (Show)
 
-dfs :: Vector (Vector Bool) -> [Int]
-dfs v = f (V.replicate (V.length v) False) [0]
-  where
-    f u [] = []
-    f u (c : stack)
-        | u ! c = f u stack
-        | otherwise = f (V.modify (\mv -> MV.write mv c True) u) ([i | (i, b) <- zip [0 ..] . V.toList $ (v ! c), b] ++ stack)
+net s e = Network{size = s, edges = e}
 
-dfs2 n = f S.empty [0]
+isDisjointable n
+    | S.null $ edges n = size n /= 1
+    | otherwise = any f [0 .. size n - 1]
+  where
+    f x = (/= size n) . debug $ length $ dfs r
+      where
+        r = net (size n) . S.deleteAt x . edges $ n
+
+dfs n = f S.empty [0]
   where
     f u [] = []
     f u (c : stack)
@@ -37,31 +39,18 @@ dfs2 n = f S.empty [0]
                         $ [0 .. size n - 1]
                     )
 
-isDisjoint v = (== V.length v) . length . dfs $ v
-
-edgeSets [[0, 0]] = []
+edgeSets ([0, 0] : __) = []
 edgeSets ([a, b] : xs) = x : r
   where
-    x =
-        Network
-            { size = a
-            , edges = foldr S.insert S.empty [sort pair | pair <- take b xs]
-            }
+    x = net a $ foldr S.insert S.empty [sort pair | pair <- take b xs]
     r = edgeSets . drop b $ xs
-
-caseGraphs [[0, 0]] = []
-caseGraphs ([a, b] : xs) = x : r
-  where
-    v = V.generate a (\_ -> V.replicate a False)
-    u (a, b) v = v // [(a, V.modify (\mv -> MV.write mv b True) (v ! a))]
-    x = foldr u v $ concat $ [[(i, j), (j, i)] | [i, j] <- take b xs]
-    r = caseGraphs . drop b $ xs
 
 main = do
     input <- getContents
-    let tups = [map read . words $ x | x <- lines input] :: [[Int]]
-    let cgs = caseGraphs tups
+    let cases = edgeSets . filter (not . null) $ [map read . words $ x | x <- lines input]
+    mapM_ (print . dfs) cases
+    mapM_ (putStrLn . (\x -> if isDisjointable x then "Yes" else "No")) cases
 
-    mapM_ print $ map dfs2 $ edgeSets tups
-    print cgs
-    print . map dfs $ cgs
+debug x = unsafePerformIO $ do
+    print x
+    return x
